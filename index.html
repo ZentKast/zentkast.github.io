@@ -1,16 +1,209 @@
-## Hi there 👋
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZentKast - Crypto Survey Rewards</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    body { background: #0f172a; color: #f8fafc; padding: 16px; padding-bottom: 80px; }
+    .brand-bar { text-align: center; margin-bottom: 12px; font-size: 18px; font-weight: 800; letter-spacing: 0.5px; color: #38bdf8; }
+    .header { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 14px 16px; border-radius: 14px; margin-bottom: 16px; border: 1px solid #334155; }
+    .user-info h3 { font-size: 16px; color: #f8fafc; }
+    .user-info p { font-size: 12px; color: #94a3b8; }
+    .balance-box { text-align: right; background: linear-gradient(135deg, #f59e0b, #d97706); padding: 8px 14px; border-radius: 10px; color: #fff; }
+    .balance-box span { display: block; font-size: 11px; opacity: 0.9; }
+    .balance-box strong { font-size: 18px; }
 
-<!--
-**ZentKast/zentkast** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+    .section { display: none; }
+    .section.active { display: block; }
 
-Here are some ideas to get you started:
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+    .card h4 { font-size: 16px; margin-bottom: 6px; color: #38bdf8; }
+    .card p { font-size: 13px; color: #cbd5e1; margin-bottom: 12px; line-height: 1.4; }
+    .btn { display: block; width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; }
+    .btn-primary { background: #3b82f6; color: #fff; }
+    .btn-success { background: #10b981; color: #fff; }
+    .btn-warning { background: #f59e0b; color: #0f172a; }
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
+    input, select { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
+    .ref-box { background: #0f172a; padding: 10px; border-radius: 8px; font-size: 12px; color: #38bdf8; word-break: break-all; margin-bottom: 10px; border: 1px dashed #475569; }
+
+    .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #1e293b; display: flex; border-top: 1px solid #334155; padding: 8px 0; }
+    .nav button { flex: 1; background: none; border: none; color: #94a3b8; font-size: 12px; padding: 6px; cursor: pointer; }
+    .nav button.active { color: #38bdf8; font-weight: bold; }
+    .status-msg { font-size: 13px; margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+
+  <div class="brand-bar">⚡ ZentKast</div>
+
+  <!-- Header -->
+  <div class="header">
+    <div class="user-info">
+      <h3 id="userName">Loading...</h3>
+      <p id="userId">ID: ...</p>
+    </div>
+    <div class="balance-box">
+      <span>Coins (1000 = $1)</span>
+      <strong id="userCoins">0</strong>
+    </div>
+  </div>
+
+  <!-- Tab 1: Earn Surveys -->
+  <div id="tab-earn" class="section active">
+    <div class="card">
+      <h4>📊 CPX Research Surveys</h4>
+      <p>Complete high-paying daily surveys and earn instant coins directly to your wallet.</p>
+      <button class="btn btn-primary" onclick="openSurvey('cpx')">Start CPX Surveys</button>
+    </div>
+
+    <div class="card">
+      <h4>🎯 BitLabs Surveys & Games</h4>
+      <p>Take quick polls or play mobile games to earn extra USDT rewards.</p>
+      <button class="btn btn-success" onclick="openSurvey('bitlabs')">Open BitLabs Wall</button>
+    </div>
+
+    <div class="card" style="border-color: #ef4444;">
+      <h4 style="color: #f87171;">⚠️ Important Rules</h4>
+      <p>• Do NOT use VPN or Proxy.<br>• Only 1 account per device.<br>• Fake answers will result in a permanent ban.</p>
+    </div>
+  </div>
+
+  <!-- Tab 2: Refer & Earn -->
+  <div id="tab-refer" class="section">
+    <div class="card">
+      <h4>🤝 Invite Friends & Earn 100 Coins</h4>
+      <p>Share your personal ZentKast referral link. You get 100 Coins for every friend who joins!</p>
+      <div class="ref-box" id="refLink">Loading link...</div>
+      <button class="btn btn-warning" onclick="copyRefLink()">Copy Referral Link</button>
+    </div>
+  </div>
+
+  <!-- Tab 3: Crypto Withdraw -->
+  <div id="tab-withdraw" class="section">
+    <div class="card">
+      <h4>💸 Withdraw Crypto (USDT)</h4>
+      <p>Minimum withdrawal: <strong>1,000 Coins ($1.00 USDT)</strong>. Payments are processed within 24 hours.</p>
+      
+      <select id="wMethod">
+        <option value="Binance Pay">Binance Pay ID (Zero Fee)</option>
+        <option value="USDT BEP20">USDT (BEP20 / BSC)</option>
+        <option value="USDT Polygon">USDT (Polygon)</option>
+      </select>
+
+      <input type="text" id="wWallet" placeholder="Enter Binance Pay ID or Wallet Address" />
+      <input type="number" id="wCoins" placeholder="Enter Coins (Min 1000)" min="1000" />
+
+      <button class="btn btn-success" onclick="submitWithdraw()">Submit Withdraw Request</button>
+      <div class="status-msg" id="wStatus"></div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <div class="nav">
+    <button class="active" onclick="switchTab('earn', this)">📋 Surveys</button>
+    <button onclick="switchTab('refer', this)">👥 Refer</button>
+    <button onclick="switchTab('withdraw', this)">💰 Withdraw</button>
+  </div>
+
+  <script>
+    const API_URL = "https://script.google.com/macros/s/AKfycbzZvE7PMo4zkA8bGw63hzYUwanizrKMZ_pYpFakMCy8aTZT6VvKmnyHKBsF7kAGaDYtpQ/exec"; 
+    const BOT_USERNAME = "ZentKastBot"; 
+
+    // পরে CPX Research ও BitLabs থেকে আইডি পেলে এখানে বসাবেন
+    const CPX_APP_ID = "YOUR_CPX_APP_ID"; 
+    const BITLABS_TOKEN = "YOUR_BITLABS_TOKEN";
+
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    const user = tg.initDataUnsafe?.user || { id: "123456789", first_name: "Demo User" };
+    const uid = String(user.id);
+    const name = user.first_name || "User";
+    const startParam = tg.initDataUnsafe?.start_param || "";
+
+    document.getElementById("userName").innerText = name;
+    document.getElementById("userId").innerText = "ID: " + uid;
+    document.getElementById("refLink").innerText = `https://t.me/${BOT_USERNAME}?start=${uid}`;
+
+    async function loadUser() {
+      try {
+        const res = await fetch(`${API_URL}?action=getUser&uid=${uid}&name=${encodeURIComponent(name)}&ref=${startParam}`);
+        const data = await res.json();
+        if (data.coins !== undefined) {
+          document.getElementById("userCoins").innerText = data.coins;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    loadUser();
+
+    function openSurvey(network) {
+      if (network === "cpx") {
+        if (CPX_APP_ID === "YOUR_CPX_APP_ID") {
+          alert("CPX App ID not set yet! Please add your CPX Research App ID.");
+          return;
+        }
+        window.open(`https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${uid}`, "_blank");
+      } else if (network === "bitlabs") {
+        if (BITLABS_TOKEN === "YOUR_BITLABS_TOKEN") {
+          alert("BitLabs Token not set yet! Please add your BitLabs App Token.");
+          return;
+        }
+        window.open(`https://web.bitlabs.ai/?uid=${uid}&token=${BITLABS_TOKEN}`, "_blank");
+      }
+    }
+
+    function copyRefLink() {
+      const link = document.getElementById("refLink").innerText;
+      navigator.clipboard.writeText(link);
+      alert("Referral link copied!");
+    }
+
+    async function submitWithdraw() {
+      const method = document.getElementById("wMethod").value;
+      const wallet = document.getElementById("wWallet").value.trim();
+      const coins = parseInt(document.getElementById("wCoins").value, 10);
+      const statusEl = document.getElementById("wStatus");
+
+      if (!wallet || !coins || coins < 1000) {
+        statusEl.style.color = "#f87171";
+        statusEl.innerText = "Minimum 1000 Coins and valid wallet required!";
+        return;
+      }
+
+      statusEl.style.color = "#38bdf8";
+      statusEl.innerText = "Processing...";
+
+      try {
+        const res = await fetch(`${API_URL}?action=withdraw&uid=${uid}&name=${encodeURIComponent(name)}&method=${encodeURIComponent(method)}&wallet=${encodeURIComponent(wallet)}&coins=${coins}`);
+        const data = await res.json();
+        if (data.status === "success") {
+          document.getElementById("userCoins").innerText = data.newCoins;
+          statusEl.style.color = "#34d399";
+          statusEl.innerText = "Withdraw request submitted successfully!";
+          document.getElementById("wWallet").value = "";
+          document.getElementById("wCoins").value = "";
+        } else {
+          statusEl.style.color = "#f87171";
+          statusEl.innerText = data.message || "Error occurred";
+        }
+      } catch (e) {
+        statusEl.style.color = "#f87171";
+        statusEl.innerText = "Network error. Try again.";
+      }
+    }
+
+    function switchTab(tab, btn) {
+      document.querySelectorAll(".section").forEach(el => el.classList.remove("active"));
+      document.querySelectorAll(".nav button").forEach(el => el.classList.remove("active"));
+      document.getElementById("tab-" + tab).classList.add("active");
+      btn.classList.add("active");
+    }
+  </script>
+</body>
+</html>
