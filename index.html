@@ -31,6 +31,15 @@
     input, select { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
     .ref-box { background: #0f172a; padding: 10px; border-radius: 8px; font-size: 12px; color: #38bdf8; word-break: break-all; margin-bottom: 10px; border: 1px dashed #475569; }
 
+    /* Withdrawal History Styles */
+    .history-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .history-item:last-child { margin-bottom: 0; }
+    .history-left strong { font-size: 14px; color: #f8fafc; display: block; margin-bottom: 3px; }
+    .history-left span { font-size: 11px; color: #94a3b8; display: block; }
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .badge-done { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+
     .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #1e293b; display: flex; border-top: 1px solid #334155; padding: 8px 0; }
     .nav button { flex: 1; background: none; border: none; color: #94a3b8; font-size: 12px; padding: 6px; cursor: pointer; }
     .nav button.active { color: #38bdf8; font-weight: bold; }
@@ -107,6 +116,17 @@
       <button class="btn btn-success" onclick="submitWithdraw()">Submit Withdraw Request</button>
       <div class="status-msg" id="wStatus"></div>
     </div>
+
+    <!-- Withdrawal History Section -->
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+        <h4 style="margin-bottom: 0;">📜 Withdrawal History</h4>
+        <button onclick="loadWithdrawals()" style="background: #334155; color: #38bdf8; border: none; padding: 4px 10px; border-radius: 6px; font-size: 12px; cursor: pointer;">🔄 Refresh</button>
+      </div>
+      <div id="withdrawHistoryList">
+        <p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">Loading history...</p>
+      </div>
+    </div>
   </div>
 
   <!-- Bottom Navigation -->
@@ -120,7 +140,6 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbzZvE7PMo4zkA8bGw63hzYUwanizrKMZ_pYpFakMCy8aTZT6VvKmnyHKBsF7kAGaDYtpQ/exec"; 
     const BOT_USERNAME = "ZentKastBot"; 
 
-    // পরে CPX Research ও BitLabs থেকে আইডি পেলে এখানে বসাবেন
     const CPX_APP_ID = "YOUR_CPX_APP_ID"; 
     const BITLABS_TOKEN = "YOUR_BITLABS_TOKEN";
 
@@ -138,7 +157,7 @@
 
     async function loadUser() {
       try {
-        const res = await fetch(`${API_URL}?action=getUser&uid=${uid}&name=${encodeURIComponent(name)}&ref=${startParam}`);
+        const res = await fetch(`${API_URL}?action=getUser&uid=${uid}&name=${encodeURIComponent(name)}&ref=${startParam}&t=${Date.now()}`);
         const data = await res.json();
         if (data.coins !== undefined) {
           document.getElementById("userCoins").innerText = data.coins;
@@ -148,6 +167,40 @@
       }
     }
     loadUser();
+
+    // Load Withdrawal History
+    async function loadWithdrawals() {
+      const listEl = document.getElementById("withdrawHistoryList");
+      listEl.innerHTML = '<p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">Loading history...</p>';
+
+      try {
+        const res = await fetch(`${API_URL}?action=getWithdrawals&uid=${encodeURIComponent(uid)}&t=${Date.now()}`);
+        const data = await res.json();
+
+        if (!data.history || data.history.length === 0) {
+          listEl.innerHTML = '<p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">No withdrawals yet.</p>';
+          return;
+        }
+
+        listEl.innerHTML = data.history.map(item => {
+          const isDone = item.status.toLowerCase() === "done" || item.status.toLowerCase() === "paid";
+          const badgeClass = isDone ? "badge-done" : "badge-pending";
+          const usdVal = (item.coins / 1000).toFixed(2);
+          return `
+            <div class="history-item">
+              <div class="history-left">
+                <strong>${item.coins} Coins ($${usdVal})</strong>
+                <span>${item.method} • ${item.wallet}</span>
+                <span>${item.date}</span>
+              </div>
+              <span class="badge ${badgeClass}">${item.status}</span>
+            </div>
+          `;
+        }).join("");
+      } catch (e) {
+        listEl.innerHTML = '<p style="font-size: 13px; color: #f87171; margin-bottom: 0;">Failed to load history.</p>';
+      }
+    }
 
     // Monetag Rewarded Interstitial Ad Function
     function watchMonetagAd() {
@@ -163,21 +216,22 @@
       show_12532270().then(async () => {
         const rewardCoins = 20;
         const coinEl = document.getElementById("userCoins");
-        let currentCoins = parseInt(coinEl.innerText, 10) || 0;
-        coinEl.innerText = currentCoins + rewardCoins;
 
-        // Google Sheet ব্যাকএন্ডে কয়েন সেভ করার রিকোয়েস্ট
         try {
-          const res = await fetch(`${API_URL}?action=addCoins&uid=${uid}&coins=${rewardCoins}`);
+          const url = `${API_URL}?action=addCoins&uid=${encodeURIComponent(uid)}&coins=${rewardCoins}&t=${Date.now()}`;
+          const res = await fetch(url);
           const data = await res.json();
-          if (data.coins !== undefined) {
+
+          if (data.status === "success" && data.coins !== undefined) {
             coinEl.innerText = data.coins;
+            alert("🎉 Congratulations! You earned +20 Coins!");
+          } else {
+            alert("⚠️ Server Error: " + (data.message || "Could not save coins"));
           }
         } catch (err) {
           console.error("Backend sync error:", err);
+          alert("⚠️ Network/Sync Error. Please check your connection.");
         }
-
-        alert("🎉 Congratulations! You earned +20 Coins!");
       }).catch((e) => {
         console.error("Ad error:", e);
         alert("⚠️ No ad available right now or ad closed early. Please try again.");
@@ -233,6 +287,7 @@
           statusEl.innerText = "Withdraw request submitted successfully!";
           document.getElementById("wWallet").value = "";
           document.getElementById("wCoins").value = "";
+          loadWithdrawals();
         } else {
           statusEl.style.color = "#f87171";
           statusEl.innerText = data.message || "Error occurred";
@@ -248,6 +303,10 @@
       document.querySelectorAll(".nav button").forEach(el => el.classList.remove("active"));
       document.getElementById("tab-" + tab).classList.add("active");
       btn.classList.add("active");
+
+      if (tab === "withdraw") {
+        loadWithdrawals();
+      }
     }
   </script>
 </body>
