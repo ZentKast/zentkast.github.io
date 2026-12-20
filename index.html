@@ -22,7 +22,7 @@
     .blocked-screen .icon { font-size: 42px; margin-bottom: 10px; }
     .blocked-screen h3 { color: #f87171; font-size: 18px; margin-bottom: 8px; }
     .blocked-reason-box { background: #0f172a; border: 1px solid #7f1d1d; border-radius: 10px; padding: 12px; font-size: 13px; color: #fecaca; line-height: 1.5; margin: 12px 0; text-align: left; }
-    .blocked-screen p { font-size: 12px; color: #94a3b8; }
+    .blocked-screen p { font-size: 12px; color: #94a3b8; margin-bottom: 14px; }
 
     .section { display: none; }
     .section.active { display: block; }
@@ -35,6 +35,7 @@
     .btn-primary { background: #3b82f6; color: #fff; }
     .btn-success { background: #10b981; color: #fff; }
     .btn-warning { background: #f59e0b; color: #0f172a; }
+    .btn-danger { background: #ef4444; color: #fff; }
 
     .limit-pill { display: inline-block; background: #0f172a; border: 1px solid #475569; color: #fbbf24; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; margin-bottom: 10px; }
 
@@ -81,7 +82,8 @@
       <strong>Reason:</strong><br/>
       <span id="blockedReasonText">Policy violation detected.</span>
     </div>
-    <p>Only 1 account per IP/network is allowed. If you believe this is a mistake, please contact support.</p>
+    <p>Only 1 account per IP/network is allowed. If you believe this is a mistake, contact Admin below to request a manual review.</p>
+    <button class="btn btn-danger" onclick="contactAdmin()">💬 Contact Admin for Unblock</button>
   </div>
 
   <!-- Main App Wrapper -->
@@ -167,6 +169,7 @@
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbzZvE7PMo4zkA8bGw63hzYUwanizrKMZ_pYpFakMCy8aTZT6VvKmnyHKBsF7kAGaDYtpQ/exec"; 
     const BOT_USERNAME = "ZentKastBot"; 
+    const ADMIN_USERNAME = "YOUR_TELEGRAM_USERNAME"; // এখানে @ ছাড়া আপনার নিজের টেলিগ্রাম ইউজারনেম লিখুন
 
     const CPX_APP_ID = "YOUR_CPX_APP_ID"; 
     const BITLABS_TOKEN = "YOUR_BITLABS_TOKEN";
@@ -181,6 +184,7 @@
 
     let adsWatchedToday = 0;
     let dailyLimit = 20;
+    let currentDetectedIp = "unknown";
 
     document.getElementById("userName").innerText = name;
     document.getElementById("userId").innerText = "ID: " + uid;
@@ -191,6 +195,16 @@
       document.getElementById("bottomNav").style.display = "none";
       document.getElementById("blockedScreen").style.display = "block";
       document.getElementById("blockedReasonText").innerText = reason;
+    }
+
+    function contactAdmin() {
+      const msg = `Hello Admin! My ZentKast account was automatically blocked.\n\nName: ${name}\nUser ID: ${uid}\nIP: ${currentDetectedIp}\n\nPlease review and unblock my account.`;
+      const tgUrl = `https://t.me/${ADMIN_USERNAME}?text=${encodeURIComponent(msg)}`;
+      if (tg && tg.openTelegramLink) {
+        tg.openTelegramLink(tgUrl);
+      } else {
+        window.open(tgUrl, "_blank");
+      }
     }
 
     function updateAdUI() {
@@ -219,8 +233,8 @@
 
     async function loadUser() {
       try {
-        const userIp = await getUserIP();
-        const res = await fetch(`${API_URL}?action=getUser&uid=${uid}&name=${encodeURIComponent(name)}&ref=${startParam}&ip=${encodeURIComponent(userIp)}&t=${Date.now()}`);
+        currentDetectedIp = await getUserIP();
+        const res = await fetch(`${API_URL}?action=getUser&uid=${uid}&name=${encodeURIComponent(name)}&ref=${startParam}&ip=${encodeURIComponent(currentDetectedIp)}&t=${Date.now()}`);
         const data = await res.json();
 
         if (data.status === "blocked") {
