@@ -36,6 +36,7 @@
     .btn-success { background: #10b981; color: #fff; }
     .btn-warning { background: #f59e0b; color: #0f172a; }
     .btn-danger { background: #ef4444; color: #fff; }
+    .btn-outline { background: #0f172a; color: #38bdf8; border: 1px solid #38bdf8; margin-top: 10px; }
 
     .limit-pill { display: inline-block; background: #0f172a; border: 1px solid #475569; color: #fbbf24; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; margin-bottom: 10px; }
 
@@ -117,13 +118,20 @@
       </div>
     </div>
 
-    <!-- Tab 2: Refer & Earn -->
+    <!-- Tab 2: Refer & Community -->
     <div id="tab-refer" class="section">
       <div class="card">
         <h4>🤝 Invite Friends & Earn 25 Coins</h4>
         <p>Share your personal ZentKast referral link. You get 25 Coins for every genuine friend who joins from a different network!</p>
         <div class="ref-box" id="refLink">Loading link...</div>
         <button class="btn btn-warning" onclick="copyRefLink()">Copy Referral Link</button>
+      </div>
+
+      <div class="card" style="border-color: #38bdf8;">
+        <h4>🌐 Official ZentKast Community</h4>
+        <p>Join our official Telegram channel for daily USDT payment proofs, platform updates, and bonus announcements!</p>
+        <button class="btn btn-primary" onclick="openTelegramCommunity('ZentKastOfficial')">📢 Join Official Channel</button>
+        <button class="btn btn-outline" onclick="openTelegramCommunity('ZentKastSupport')">💬 Join Support Group</button>
       </div>
     </div>
 
@@ -195,6 +203,15 @@
       document.getElementById("bottomNav").style.display = "none";
       document.getElementById("blockedScreen").style.display = "block";
       document.getElementById("blockedReasonText").innerText = reason;
+    }
+
+    function openTelegramCommunity(username) {
+      const tgUrl = `https://t.me/${username}`;
+      if (tg && tg.openTelegramLink) {
+        tg.openTelegramLink(tgUrl);
+      } else {
+        window.open(tgUrl, "_blank");
+      }
     }
 
     function contactAdmin() {
