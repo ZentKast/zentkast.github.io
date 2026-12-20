@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZentKast - Crypto Survey Rewards</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src='//libtl.com/sdk.js' data-zone='12532270' data-sdk='show_12532270'></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
     body { background: #0f172a; color: #f8fafc; padding: 16px; padding-bottom: 80px; }
@@ -52,8 +53,14 @@
     </div>
   </div>
 
-  <!-- Tab 1: Earn Surveys -->
+  <!-- Tab 1: Earn Surveys & Ads -->
   <div id="tab-earn" class="section active">
+    <div class="card" style="border-color: #f59e0b;">
+      <h4 style="color: #fbbf24;">🎬 Watch Video Ads (+20 Coins)</h4>
+      <p>Watch a short sponsored ad and get 20 Coins credited instantly to your balance!</p>
+      <button class="btn btn-warning" id="watchAdBtn" onclick="watchMonetagAd()">▶️ Watch Ad & Earn 20 Coins</button>
+    </div>
+
     <div class="card">
       <h4>📊 CPX Research Surveys</h4>
       <p>Complete high-paying daily surveys and earn instant coins directly to your wallet.</p>
@@ -127,7 +134,7 @@
 
     document.getElementById("userName").innerText = name;
     document.getElementById("userId").innerText = "ID: " + uid;
-   document.getElementById("refLink").innerText = `https://t.me/ZentKastBot/earn?startapp=${uid}`;
+    document.getElementById("refLink").innerText = `https://t.me/ZentKastBot/earn?startapp=${uid}`;
 
     async function loadUser() {
       try {
@@ -141,6 +148,44 @@
       }
     }
     loadUser();
+
+    // Monetag Rewarded Interstitial Ad Function
+    function watchMonetagAd() {
+      const btn = document.getElementById("watchAdBtn");
+      if (typeof show_12532270 !== "function") {
+        alert("Ad SDK is still loading. Please wait 3 seconds and try again.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerText = "⏳ Loading Ad...";
+
+      show_12532270().then(async () => {
+        const rewardCoins = 20;
+        const coinEl = document.getElementById("userCoins");
+        let currentCoins = parseInt(coinEl.innerText, 10) || 0;
+        coinEl.innerText = currentCoins + rewardCoins;
+
+        // Google Sheet ব্যাকএন্ডে কয়েন সেভ করার রিকোয়েস্ট
+        try {
+          const res = await fetch(`${API_URL}?action=addCoins&uid=${uid}&coins=${rewardCoins}`);
+          const data = await res.json();
+          if (data.coins !== undefined) {
+            coinEl.innerText = data.coins;
+          }
+        } catch (err) {
+          console.error("Backend sync error:", err);
+        }
+
+        alert("🎉 Congratulations! You earned +20 Coins!");
+      }).catch((e) => {
+        console.error("Ad error:", e);
+        alert("⚠️ No ad available right now or ad closed early. Please try again.");
+      }).finally(() => {
+        btn.disabled = false;
+        btn.innerText = "▶️ Watch Ad & Earn 20 Coins";
+      });
+    }
 
     function openSurvey(network) {
       if (network === "cpx") {
