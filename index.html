@@ -24,9 +24,12 @@
     .card h4 { font-size: 16px; margin-bottom: 6px; color: #38bdf8; }
     .card p { font-size: 13px; color: #cbd5e1; margin-bottom: 12px; line-height: 1.4; }
     .btn { display: block; width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-primary { background: #3b82f6; color: #fff; }
     .btn-success { background: #10b981; color: #fff; }
     .btn-warning { background: #f59e0b; color: #0f172a; }
+
+    .limit-pill { display: inline-block; background: #0f172a; border: 1px solid #475569; color: #fbbf24; font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; margin-bottom: 10px; }
 
     input, select { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
     .ref-box { background: #0f172a; padding: 10px; border-radius: 8px; font-size: 12px; color: #38bdf8; word-break: break-all; margin-bottom: 10px; border: 1px dashed #475569; }
@@ -65,9 +68,12 @@
   <!-- Tab 1: Earn Surveys & Ads -->
   <div id="tab-earn" class="section active">
     <div class="card" style="border-color: #f59e0b;">
-      <h4 style="color: #fbbf24;">🎬 Watch Video Ads (+20 Coins)</h4>
-      <p>Watch a short sponsored ad and get 20 Coins credited instantly to your balance!</p>
-      <button class="btn btn-warning" id="watchAdBtn" onclick="watchMonetagAd()">▶️ Watch Ad & Earn 20 Coins</button>
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h4 style="color: #fbbf24;">🎬 Watch Video Ads (+2 Coins)</h4>
+        <span class="limit-pill" id="adLimitBadge">Today: 0/20</span>
+      </div>
+      <p>Watch a short sponsored ad and get 2 Coins credited instantly to your balance!</p>
+      <button class="btn btn-warning" id="watchAdBtn" onclick="watchMonetagAd()">▶️ Watch Ad & Earn 2 Coins</button>
     </div>
 
     <div class="card">
@@ -91,8 +97,8 @@
   <!-- Tab 2: Refer & Earn -->
   <div id="tab-refer" class="section">
     <div class="card">
-      <h4>🤝 Invite Friends & Earn 100 Coins</h4>
-      <p>Share your personal ZentKast referral link. You get 100 Coins for every friend who joins!</p>
+      <h4>🤝 Invite Friends & Earn 25 Coins</h4>
+      <p>Share your personal ZentKast referral link. You get 25 Coins for every friend who joins!</p>
       <div class="ref-box" id="refLink">Loading link...</div>
       <button class="btn btn-warning" onclick="copyRefLink()">Copy Referral Link</button>
     </div>
@@ -151,9 +157,26 @@
     const name = user.first_name || "User";
     const startParam = tg.initDataUnsafe?.start_param || "";
 
+    let adsWatchedToday = 0;
+    let dailyLimit = 20;
+
     document.getElementById("userName").innerText = name;
     document.getElementById("userId").innerText = "ID: " + uid;
     document.getElementById("refLink").innerText = `https://t.me/ZentKastBot/earn?startapp=${uid}`;
+
+    function updateAdUI() {
+      const badge = document.getElementById("adLimitBadge");
+      const btn = document.getElementById("watchAdBtn");
+      badge.innerText = `Today: ${adsWatchedToday}/${dailyLimit}`;
+
+      if (adsWatchedToday >= dailyLimit) {
+        btn.disabled = true;
+        btn.innerText = "✅ Daily Limit Reached (Come Back Tomorrow)";
+      } else {
+        btn.disabled = false;
+        btn.innerText = "▶️ Watch Ad & Earn 2 Coins";
+      }
+    }
 
     async function loadUser() {
       try {
@@ -161,6 +184,11 @@
         const data = await res.json();
         if (data.coins !== undefined) {
           document.getElementById("userCoins").innerText = data.coins;
+        }
+        if (data.adsWatchedToday !== undefined) {
+          adsWatchedToday = data.adsWatchedToday;
+          dailyLimit = data.dailyLimit || 20;
+          updateAdUI();
         }
       } catch (e) {
         console.error(e);
@@ -204,6 +232,11 @@
 
     // Monetag Rewarded Interstitial Ad Function
     function watchMonetagAd() {
+      if (adsWatchedToday >= dailyLimit) {
+        alert("Daily limit of 20 ads reached! Come back tomorrow.");
+        return;
+      }
+
       const btn = document.getElementById("watchAdBtn");
       if (typeof show_12532270 !== "function") {
         alert("Ad SDK is still loading. Please wait 3 seconds and try again.");
@@ -214,30 +247,33 @@
       btn.innerText = "⏳ Loading Ad...";
 
       show_12532270().then(async () => {
-        const rewardCoins = 20;
         const coinEl = document.getElementById("userCoins");
 
         try {
-          const url = `${API_URL}?action=addCoins&uid=${encodeURIComponent(uid)}&coins=${rewardCoins}&t=${Date.now()}`;
+          const url = `${API_URL}?action=addCoins&uid=${encodeURIComponent(uid)}&t=${Date.now()}`;
           const res = await fetch(url);
           const data = await res.json();
 
           if (data.status === "success" && data.coins !== undefined) {
             coinEl.innerText = data.coins;
-            alert("🎉 Congratulations! You earned +20 Coins!");
+            adsWatchedToday = data.adsWatchedToday || (adsWatchedToday + 1);
+            alert("🎉 Congratulations! You earned +2 Coins!");
+          } else if (data.status === "limit_reached") {
+            adsWatchedToday = data.adsWatchedToday || dailyLimit;
+            alert("⚠️ " + data.message);
           } else {
             alert("⚠️ Server Error: " + (data.message || "Could not save coins"));
           }
         } catch (err) {
           console.error("Backend sync error:", err);
           alert("⚠️ Network/Sync Error. Please check your connection.");
+        } finally {
+          updateAdUI();
         }
       }).catch((e) => {
         console.error("Ad error:", e);
         alert("⚠️ No ad available right now or ad closed early. Please try again.");
-      }).finally(() => {
-        btn.disabled = false;
-        btn.innerText = "▶️ Watch Ad & Earn 20 Coins";
+        updateAdUI();
       });
     }
 
