@@ -1,4 +1,278 @@
-async function fetchDashboard() {
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZentKast - Admin Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif; }
+    body { background: #0a1120; color: #f8fafc; min-height: 100vh; padding: 22px; }
+    .container { max-width: 1200px; margin: 0 auto; }
+
+    .login-box { max-width: 400px; margin: 90px auto; background: #131d31; padding: 32px; border-radius: 18px; border: 1px solid #1e2d4a; text-align: center; box-shadow: 0 20px 40px rgba(0,0,0,0.4); }
+    .login-box h2 { color: #38bdf8; margin-bottom: 8px; font-size: 24px; }
+    .login-box p { font-size: 13px; color: #94a3b8; margin-bottom: 22px; }
+    input { width: 100%; padding: 12px 14px; margin-bottom: 14px; border-radius: 10px; border: 1px solid #263859; background: #0a1120; color: #fff; font-size: 14px; outline: none; }
+    input:focus { border-color: #38bdf8; }
+
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .topbar h1 { font-size: 26px; font-weight: 800; color: #ffffff; }
+    .topbar-right { display: flex; align-items: center; gap: 14px; }
+    .bell-btn { position: relative; background: #131d31; border: 1px solid #1e2d4a; color: #e2e8f0; width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 18px; }
+    .bell-dot { position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; background: #38bdf8; border-radius: 50%; display: none; }
+    .logout-btn { background: transparent; border: 1.5px solid #475569; color: #f8fafc; padding: 9px 22px; border-radius: 25px; font-size: 13px; font-weight: 600; cursor: pointer; }
+
+    .top-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-bottom: 18px; }
+    .mid-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 18px; margin-bottom: 22px; }
+    @media (max-width: 768px) { .top-grid, .mid-grid { grid-template-columns: 1fr; } }
+
+    .stat-card { background: #131d31; border: 1px solid #1c2a44; border-radius: 16px; padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; }
+    .stat-left { display: flex; align-items: center; gap: 18px; }
+    .icon-box { width: 54px; height: 54px; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+    .ic-blue { background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; }
+    .ic-cyan { background: rgba(34, 211, 238, 0.2); border: 1px solid rgba(34, 211, 238, 0.4); color: #22d3ee; }
+    .ic-purple { background: rgba(168, 85, 247, 0.2); border: 1px solid rgba(168, 85, 247, 0.4); color: #c084fc; }
+
+    .stat-info span { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 4px; }
+    .stat-info strong { font-size: 28px; font-weight: 700; color: #ffffff; }
+    .stat-meta { border-left: 1px solid #243452; padding-left: 16px; font-size: 12px; color: #94a3b8; line-height: 1.8; }
+
+    .filter-chip { display: inline-flex; align-items: center; gap: 6px; background: #0a1120; border: 1px solid #243452; padding: 4px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; font-size: 12px; color: #cbd5e1; width: 100%; justify-content: space-between; }
+    .filter-chip:hover { border-color: #38bdf8; background: #182742; }
+
+    .action-card { background: #182742; border: 1px solid #253b63; border-radius: 16px; display: flex; align-items: center; justify-content: center; cursor: pointer; min-height: 94px; }
+    .action-card:hover { background: #1e3152; border-color: #38bdf8; }
+    .action-card span { font-size: 16px; font-weight: 700; color: #ffffff; text-decoration: underline; text-underline-offset: 5px; }
+
+    .bottom-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; }
+    @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
+
+    .panel-card { background: #131d31; border: 1px solid #1c2a44; border-radius: 16px; padding: 20px; overflow-x: auto; }
+    .panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px; }
+    .panel-title { font-size: 16px; font-weight: 700; color: #f8fafc; }
+
+    .tab-pills { display: flex; gap: 8px; }
+    .pill-btn { background: #0a1120; color: #94a3b8; border: 1px solid #243452; padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .pill-btn.active { background: #38bdf8; color: #0a1120; border-color: #38bdf8; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 560px; }
+    th { text-align: left; padding: 10px; color: #94a3b8; border-bottom: 1px solid #1e2d4a; }
+    td { padding: 12px 10px; border-bottom: 1px solid #19253d; color: #e2e8f0; }
+
+    .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
+    .b-active, .b-done { background: rgba(16, 185, 129, 0.15); color: #34d399; }
+    .b-pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; }
+    .b-blocked, .b-rejected { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+
+    .btn { padding: 7px 12px; border: none; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-primary { background: #3b82f6; color: #fff; width: 100%; padding: 12px; font-size: 15px; }
+    .btn-success { background: #10b981; color: #fff; }
+    .btn-danger { background: #ef4444; color: #fff; }
+    .btn-warning { background: #f59e0b; color: #0a1120; }
+    .copy-link { color: #38bdf8; cursor: pointer; text-decoration: underline; }
+
+    .chart-box { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 16px 0; }
+    .donut { width: 190px; height: 190px; border-radius: 50%; background: conic-gradient(#38bdf8 0% 100%, #f43f5e 100% 100%); display: flex; align-items: center; justify-content: center; margin-bottom: 22px; }
+    .donut-hole { width: 115px; height: 115px; background: #131d31; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .donut-hole strong { font-size: 22px; color: #fff; }
+    .donut-hole span { font-size: 11px; color: #94a3b8; }
+    .legend { width: 100%; max-width: 240px; }
+    .legend-item { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px; color: #cbd5e1; }
+    .dot { width: 12px; height: 5px; border-radius: 3px; display: inline-block; margin-right: 8px; }
+  </style>
+</head>
+<body>
+
+  <div id="loginView" class="login-box">
+    <h2>⚡ ZentKast Admin</h2>
+    <p>Direct Supabase Cloud Control Center</p>
+    <input type="password" id="adminPassInput" placeholder="Enter Admin Password" />
+    <button class="btn btn-primary" onclick="loginAdmin()">Login to Dashboard</button>
+    <p id="loginErr" style="color: #f87171; margin-top: 12px;"></p>
+  </div>
+
+  <div id="dashView" class="container" style="display: none;">
+    <div class="topbar">
+      <h1>Dashboard</h1>
+      <div class="topbar-right">
+        <button class="bell-btn" onclick="switchTab('withdrawals')">🔔<span class="bell-dot" id="bellDot"></span></button>
+        <button class="logout-btn" onclick="logoutAdmin()">Logout</button>
+      </div>
+    </div>
+
+    <div class="top-grid">
+      <div class="stat-card">
+        <div class="stat-left" style="cursor:pointer;" onclick="openUsersFiltered('all')">
+          <div class="icon-box ic-blue">👤</div>
+          <div class="stat-info">
+            <span>Total Users</span>
+            <strong id="statTotalUsers">0</strong>
+          </div>
+        </div>
+        <div class="stat-meta" style="min-width: 135px;">
+          <div class="filter-chip" onclick="openUsersFiltered('active')">
+            <span>Active: <strong style="color:#34d399;" id="statActiveSmall">0</strong></span>
+            <span>➔</span>
+          </div>
+          <div class="filter-chip" onclick="openUsersFiltered('blocked')">
+            <span>Blocked: <strong style="color:#f87171;" id="statBlockedSmall">0</strong></span>
+            <span>➔</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-left">
+          <div class="icon-box ic-cyan">💲</div>
+          <div class="stat-info">
+            <span>Pending Payouts</span>
+            <strong id="statPendingUsd">$0.00</strong>
+          </div>
+        </div>
+        <div class="stat-meta">
+          Requests: <strong style="color:#fbbf24;" id="statPendingCount">0</strong><br>
+          Total Coins: <span id="statPendingCoins">0</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="mid-grid">
+      <div class="stat-card">
+        <div class="stat-left">
+          <div class="icon-box ic-purple">▶️</div>
+          <div class="stat-info">
+            <span>Today's Ad Views</span>
+            <strong id="statTodayAds">0</strong>
+          </div>
+        </div>
+        <div class="stat-meta">
+          Est. User Coins<br>
+          +<span id="statTodayCoins">0</span> Coins today
+        </div>
+      </div>
+
+      <div class="action-card" onclick="fetchDashboard()">
+        <span>Refresh Live Data ➔</span>
+      </div>
+    </div>
+
+    <div class="bottom-grid">
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="panel-title" id="panelHeading">🔥 Withdrawal Requests</div>
+          <div class="tab-pills">
+            <button class="pill-btn active" id="tabBtnW" onclick="switchTab('withdrawals')">Withdrawals</button>
+            <button class="pill-btn" id="tabBtnU" onclick="openUsersFiltered('all')">All Users</button>
+          </div>
+        </div>
+
+        <div id="boxWithdrawals">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Method / Wallet</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="withdrawTableBody"></tbody>
+          </table>
+        </div>
+
+        <div id="boxUsers" style="display: none;">
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <input type="text" id="userSearch" onkeyup="applyUserFilters()" placeholder="🔍 Search User ID, Name or IP..." style="margin-bottom: 0;" />
+            <select id="statusFilter" onchange="applyUserFilters()" style="width:140px; padding:10px; border-radius:10px; border:1px solid #263859; background:#0a1120; color:#fff;">
+              <option value="all">All Status</option>
+              <option value="active">Active Only</option>
+              <option value="blocked">Blocked Only</option>
+            </select>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Coins</th>
+                <th>Ads</th>
+                <th>IP / Status</th>
+                <th>Controls</th>
+              </tr>
+            </thead>
+            <tbody id="userTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header" style="justify-content: center;">
+          <div class="panel-title">🌐 User Health Overview</div>
+        </div>
+        <div class="chart-box">
+          <div class="donut" id="userDonut">
+            <div class="donut-hole">
+              <strong id="donutPercent">100%</strong>
+              <span>Active Rate</span>
+            </div>
+          </div>
+          <div class="legend">
+            <div class="legend-item">
+              <span><i class="dot" style="background:#38bdf8;"></i>Active Users</span>
+              <strong id="legActive">0</strong>
+            </div>
+            <div class="legend-item">
+              <span><i class="dot" style="background:#f43f5e;"></i>Blocked / Fraud</span>
+              <strong id="legBlocked">0</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ====== আপনার SUPABASE DETAILS ======
+    const SUPABASE_URL = "https://ueflcoeajfjuapcrmwvw.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_Fz3lOWezzGPTwrOf3MVEtA_X7mbMHK2";
+    const ADMIN_PASSWORD = "ZentKast@2026#Admin";
+    // =====================================
+
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let allUsersCache = [];
+
+    if (sessionStorage.getItem("zk_admin_logged") === "true") {
+      showDashboard();
+    }
+
+    function loginAdmin() {
+      const pass = document.getElementById("adminPassInput").value.trim();
+      if (pass === ADMIN_PASSWORD) {
+        sessionStorage.setItem("zk_admin_logged", "true");
+        showDashboard();
+      } else {
+        document.getElementById("loginErr").innerText = "❌ Wrong Admin Password!";
+      }
+    }
+
+    function logoutAdmin() {
+      sessionStorage.removeItem("zk_admin_logged");
+      document.getElementById("dashView").style.display = "none";
+      document.getElementById("loginView").style.display = "block";
+    }
+
+    function showDashboard() {
+      document.getElementById("loginView").style.display = "none";
+      document.getElementById("dashView").style.display = "block";
+      fetchDashboard();
+    }
+
+    function getTodayStr() {
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
+    }
+
+    async function fetchDashboard() {
       const { data: users, error: uErr } = await db.from('users').select('*').order('joined_at', { ascending: false });
       const { data: withdrawals, error: wErr } = await db.from('withdrawals').select('*').order('created_at', { ascending: false });
 
@@ -13,3 +287,131 @@ async function fetchDashboard() {
       renderWithdrawals(withdrawals || []);
       applyUserFilters();
     }
+
+    function renderStats(users, withdrawals) {
+      const todayStr = getTodayStr();
+      const total = users.length;
+      const blocked = users.filter(u => (u.status || '').toLowerCase() === "blocked").length;
+      const active = total - blocked;
+      const todayAds = users.reduce((sum, u) => sum + (u.last_ad_date === todayStr ? Number(u.today_ads || 0) : 0), 0);
+
+      document.getElementById("statTotalUsers").innerText = total;
+      document.getElementById("statActiveSmall").innerText = active;
+      document.getElementById("statBlockedSmall").innerText = blocked;
+      document.getElementById("statTodayAds").innerText = todayAds;
+      document.getElementById("statTodayCoins").innerText = todayAds * 2;
+
+      const pending = withdrawals.filter(w => (w.status || '').toLowerCase() === "pending");
+      const pendingCoins = pending.reduce((sum, w) => sum + Number(w.coins || 0), 0);
+      document.getElementById("statPendingCount").innerText = pending.length;
+      document.getElementById("statPendingCoins").innerText = pendingCoins;
+      document.getElementById("statPendingUsd").innerText = "$" + (pendingCoins / 1000).toFixed(2);
+      document.getElementById("bellDot").style.display = pending.length > 0 ? "block" : "none";
+
+      const activePct = total > 0 ? Math.round((active / total) * 100) : 100;
+      document.getElementById("donutPercent").innerText = activePct + "%";
+      document.getElementById("legActive").innerText = active;
+      document.getElementById("legBlocked").innerText = blocked;
+      document.getElementById("userDonut").style.background = `conic-gradient(#38bdf8 0% ${activePct}\%, #f43f5e ${activePct}% 100%)`;
+    }
+
+    function renderWithdrawals(list) {
+      const tbody = document.getElementById("withdrawTableBody");
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">No withdrawal requests yet.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = list.map(w => {
+        const st = (w.status || 'Pending').toLowerCase();
+        const badge = st === "done" ? "b-done" : (st === "rejected" ? "b-rejected" : "b-pending");
+        const usd = (w.coins / 1000).toFixed(2);
+        const actions = st === "pending"
+          ? `<button class="btn btn-success" onclick="processWithdraw(${w.id}, '${w.uid}',${w.coins}, 'Done')">Paid</button>
+             <button class="btn btn-danger" onclick="processWithdraw(${w.id}, '${w.uid}',${w.coins}, 'Rejected')">Reject</button>`
+          : `<span style="color:#64748b;">—</span>`;
+
+        return `
+          <tr>
+            <td><strong>${w.name}</strong><br><small style="color:#64748b;">${w.uid}</small></td>
+            <td>${w.method}<br><span class="copy-link" onclick="copyText('${w.wallet}')">${w.wallet}</span></td> <td><strong>$${usd}</strong><br><small style="color:#94a3b8;">${w.coins} Coins</small></td>
+            <td><span class="badge ${badge}">${w.status}</span></td>
+            <td>${actions}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderUsers(list) {
+      const tbody = document.getElementById("userTableBody");
+      const todayStr = getTodayStr();
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">No users found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(u => {
+        const isBlocked = (u.status || '').toLowerCase() === "blocked";
+        const badge = isBlocked ? "b-blocked" : "b-active";
+        const adsCount = u.last_ad_date === todayStr ? (u.today_ads || 0) : 0;
+        const toggleBtn = isBlocked
+          ? `<button class="btn btn-success" onclick="editUser('${u.uid}', 'Active')">Unblock</button>`
+          : `<button class="btn btn-danger" onclick="editUser('${u.uid}', 'Blocked')">Block</button>`;
+
+        return `
+          <tr>
+            <td><strong>${u.name}</strong><br><small style="color:#64748b;">${u.uid}</small></td>
+            <td><strong>${u.coins}</strong></td>
+            <td>${adsCount}/20</td>
+            <td><small style="color:#94a3b8;">${u.ip}</small><br><span class="badge ${badge}">${u.status}</span></td>
+            <td>
+              <button class="btn btn-warning" onclick="changeCoins('${u.uid}',${u.coins})">Coins</button>
+              ${toggleBtn}
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function openUsersFiltered(statusType) {
+      switchTab('users');
+      document.getElementById("statusFilter").value = statusType;
+      applyUserFilters();
+    }
+
+    function applyUserFilters() {
+      const q = document.getElementById("userSearch").value.toLowerCase();
+      const st = document.getElementById("statusFilter").value;
+      const filtered = allUsersCache.filter(u => {
+        const matchesText = (u.uid || '').toLowerCase().includes(q) || (u.name || '').toLowerCase().includes(q) || (u.ip || '').toLowerCase().includes(q);
+        const isBlocked = (u.status || '').toLowerCase() === "blocked";
+        const matchesStatus = st === "all" || (st === "blocked" && isBlocked) || (st === "active" && !isBlocked);
+        return matchesText && matchesStatus;
+      });
+      renderUsers(filtered);
+    }
+
+    async function processWithdraw(id, uid, coins, newStatus) {
+      if (!confirm(`Mark this withdrawal as ${newStatus}?`)) return;
+      await db.from('withdrawals').update({ status: newStatus }).eq('id', id);
+
+      if (newStatus === "Rejected") {
+        const user = allUsersCache.find(u => u.uid === uid);
+        if (user) {
+          await db.from('users').update({ coins: Number(user.coins) + Number(coins) }).eq('uid', uid);
+        }
+      }
+      fetchDashboard();
+    }
+
+    async function editUser(uid, newStatus) {
+      let reason = "";
+      if (newStatus === "Blocked") {
+        reason = prompt("Enter block reason:", "Multiple accounts on same IP");
+        if (reason === null) return;
+      }
+      await db.from('users').update({ status: newStatus, block_reason: reason }).eq('uid', uid);
+      fetchDashboard();
+    }
+
+    async function changeCoins(uid, oldCoins) {
+      const val = prompt(`New coin balance
