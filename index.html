@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ZentKast - Crypto Survey Rewards</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src='//libtl.com/sdk.js' data-zone='12532270' data-sdk='show_12532270'></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
@@ -51,6 +52,7 @@
     .badge { padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
     .badge-pending { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
     .badge-done { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+    .badge-rejected { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
 
     .nav { position: fixed; bottom: 0; left: 0; right: 0; background: #1e293b; display: flex; border-top: 1px solid #334155; padding: 8px 0; }
     .nav button { flex: 1; background: none; border: none; color: #94a3b8; font-size: 12px; padding: 6px; cursor: pointer; }
@@ -175,12 +177,17 @@
   </div>
 
   <script>
-    const API_URL = "https://script.google.com/macros/s/AKfycbzZvE7PMo4zkA8bGw63hzYUwanizrKMZ_pYpFakMCy8aTZT6VvKmnyHKBsF7kAGaDYtpQ/exec"; 
-    const BOT_USERNAME = "ZentKastBot"; 
-    const ADMIN_USERNAME = "ZentKastAdmin"; // এখানে @ ছাড়া আপনার নিজের টেলিগ্রাম ইউজারনেম লিখুন
+    // ====== আপনার SUPABASE DETAILS ======
+    const SUPABASE_URL = "https://ueflcoeajfjuapcrmwvw.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_Fz3lOWezzGPTwrOf3MVEtA_X7mbMHK2";
+    // =====================================
 
-    const CPX_APP_ID = "YOUR_CPX_APP_ID"; 
+    const BOT_USERNAME = "ZentKastBot";
+    const ADMIN_USERNAME = "ZentKastAdmin"; // @ ছাড়া আপনার সাপোর্ট টেলিগ্রাম ইউজারনেম
+    const CPX_APP_ID = "YOUR_CPX_APP_ID";
     const BITLABS_TOKEN = "YOUR_BITLABS_TOKEN";
+
+    const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const tg = window.Telegram.WebApp;
     tg.expand();
@@ -191,18 +198,23 @@
     const startParam = tg.initDataUnsafe?.start_param || "";
 
     let adsWatchedToday = 0;
-    let dailyLimit = 20;
+    const dailyLimit = 20;
     let currentDetectedIp = "unknown";
+    let currentCoins = 0;
 
     document.getElementById("userName").innerText = name;
     document.getElementById("userId").innerText = "ID: " + uid;
-    document.getElementById("refLink").innerText = `https://t.me/ZentKastBot/earn?startapp=${uid}`;
+    document.getElementById("refLink").innerText = `https://t.me/${BOT_USERNAME}/earn?startapp=${uid}`;
+
+    function getTodayStr() {
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); // YYYY-MM-DD
+    }
 
     function showBlockedState(reason) {
       document.getElementById("mainAppContent").style.display = "none";
       document.getElementById("bottomNav").style.display = "none";
       document.getElementById("blockedScreen").style.display = "block";
-      document.getElementById("blockedReasonText").innerText = reason;
+      document.getElementById("blockedReasonText").innerText = reason || "Policy violation detected.";
     }
 
     function openTelegramCommunity(username) {
@@ -239,193 +251,3 @@
     }
 
     async function getUserIP() {
-      try {
-        const res = await fetch("https://api.ipify.org?format=json");
-        const data = await res.json();
-        return data.ip || "unknown";
-      } catch (e) {
-        return "unknown";
-      }
-    }
-
-    async function loadUser() {
-      try {
-        currentDetectedIp = await getUserIP();
-        const res = await fetch(`${API_URL}?action=getUser&uid=${uid}&name=${encodeURIComponent(name)}&ref=${startParam}&ip=${encodeURIComponent(currentDetectedIp)}&t=${Date.now()}`);
-        const data = await res.json();
-
-        if (data.status === "blocked") {
-          showBlockedState(data.reason);
-          return;
-        }
-
-        if (data.coins !== undefined) {
-          document.getElementById("userCoins").innerText = data.coins;
-        }
-        if (data.adsWatchedToday !== undefined) {
-          adsWatchedToday = data.adsWatchedToday;
-          dailyLimit = data.dailyLimit || 20;
-          updateAdUI();
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    }
-    loadUser();
-
-    // Load Withdrawal History
-    async function loadWithdrawals() {
-      const listEl = document.getElementById("withdrawHistoryList");
-      listEl.innerHTML = '<p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">Loading history...</p>';
-
-      try {
-        const res = await fetch(`${API_URL}?action=getWithdrawals&uid=${encodeURIComponent(uid)}&t=${Date.now()}`);
-        const data = await res.json();
-
-        if (!data.history || data.history.length === 0) {
-          listEl.innerHTML = '<p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">No withdrawals yet.</p>';
-          return;
-        }
-
-        listEl.innerHTML = data.history.map(item => {
-          const isDone = item.status.toLowerCase() === "done" || item.status.toLowerCase() === "paid";
-          const badgeClass = isDone ? "badge-done" : "badge-pending";
-          const usdVal = (item.coins / 1000).toFixed(2);
-          return `
-            <div class="history-item">
-              <div class="history-left">
-                <strong>${item.coins} Coins ($${usdVal})</strong>
-                <span>${item.method} • ${item.wallet}</span>
-                <span>${item.date}</span>
-              </div>
-              <span class="badge ${badgeClass}">${item.status}</span>
-            </div>
-          `;
-        }).join("");
-      } catch (e) {
-        listEl.innerHTML = '<p style="font-size: 13px; color: #f87171; margin-bottom: 0;">Failed to load history.</p>';
-      }
-    }
-
-    // Monetag Rewarded Interstitial Ad Function
-    function watchMonetagAd() {
-      if (adsWatchedToday >= dailyLimit) {
-        alert("Daily limit of 20 ads reached! Come back tomorrow.");
-        return;
-      }
-
-      const btn = document.getElementById("watchAdBtn");
-      if (typeof show_12532270 !== "function") {
-        alert("Ad SDK is still loading. Please wait 3 seconds and try again.");
-        return;
-      }
-
-      btn.disabled = true;
-      btn.innerText = "⏳ Loading Ad...";
-
-      show_12532270().then(async () => {
-        const coinEl = document.getElementById("userCoins");
-
-        try {
-          const url = `${API_URL}?action=addCoins&uid=${encodeURIComponent(uid)}&t=${Date.now()}`;
-          const res = await fetch(url);
-          const data = await res.json();
-
-          if (data.status === "blocked") {
-            showBlockedState(data.reason);
-            return;
-          }
-
-          if (data.status === "success" && data.coins !== undefined) {
-            coinEl.innerText = data.coins;
-            adsWatchedToday = data.adsWatchedToday || (adsWatchedToday + 1);
-            alert("🎉 Congratulations! You earned +2 Coins!");
-          } else if (data.status === "limit_reached") {
-            adsWatchedToday = data.adsWatchedToday || dailyLimit;
-            alert("⚠️ " + data.message);
-          } else {
-            alert("⚠️ Server Error: " + (data.message || "Could not save coins"));
-          }
-        } catch (err) {
-          console.error("Backend sync error:", err);
-          alert("⚠️ Network/Sync Error. Please check your connection.");
-        } finally {
-          updateAdUI();
-        }
-      }).catch((e) => {
-        console.error("Ad error:", e);
-        alert("⚠️ No ad available right now or ad closed early. Please try again.");
-        updateAdUI();
-      });
-    }
-
-    function openSurvey(network) {
-      if (network === "cpx") {
-        if (CPX_APP_ID === "YOUR_CPX_APP_ID") {
-          alert("CPX App ID not set yet! Please add your CPX Research App ID.");
-          return;
-        }
-        window.open(`https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${uid}`, "_blank");
-      } else if (network === "bitlabs") {
-        if (BITLABS_TOKEN === "YOUR_BITLABS_TOKEN") {
-          alert("BitLabs Token not set yet! Please add your BitLabs App Token.");
-          return;
-        }
-        window.open(`https://web.bitlabs.ai/?uid=${uid}&token=${BITLABS_TOKEN}`, "_blank");
-      }
-    }
-
-    function copyRefLink() {
-      const link = document.getElementById("refLink").innerText;
-      navigator.clipboard.writeText(link);
-      alert("Referral link copied!");
-    }
-
-    async function submitWithdraw() {
-      const method = document.getElementById("wMethod").value;
-      const wallet = document.getElementById("wWallet").value.trim();
-      const coins = parseInt(document.getElementById("wCoins").value, 10);
-      const statusEl = document.getElementById("wStatus");
-
-      if (!wallet || !coins || coins < 1000) {
-        statusEl.style.color = "#f87171";
-        statusEl.innerText = "Minimum 1000 Coins and valid wallet required!";
-        return;
-      }
-
-      statusEl.style.color = "#38bdf8";
-      statusEl.innerText = "Processing...";
-
-      try {
-        const res = await fetch(`${API_URL}?action=withdraw&uid=${uid}&name=${encodeURIComponent(name)}&method=${encodeURIComponent(method)}&wallet=${encodeURIComponent(wallet)}&coins=${coins}`);
-        const data = await res.json();
-        if (data.status === "success") {
-          document.getElementById("userCoins").innerText = data.newCoins;
-          statusEl.style.color = "#34d399";
-          statusEl.innerText = "Withdraw request submitted successfully!";
-          document.getElementById("wWallet").value = "";
-          document.getElementById("wCoins").value = "";
-          loadWithdrawals();
-        } else {
-          statusEl.style.color = "#f87171";
-          statusEl.innerText = data.message || "Error occurred";
-        }
-      } catch (e) {
-        statusEl.style.color = "#f87171";
-        statusEl.innerText = "Network error. Try again.";
-      }
-    }
-
-    function switchTab(tab, btn) {
-      document.querySelectorAll(".section").forEach(el => el.classList.remove("active"));
-      document.querySelectorAll(".nav button").forEach(el => el.classList.remove("active"));
-      document.getElementById("tab-" + tab).classList.add("active");
-      btn.classList.add("active");
-
-      if (tab === "withdraw") {
-        loadWithdrawals();
-      }
-    }
-  </script>
-</body>
-</html>
