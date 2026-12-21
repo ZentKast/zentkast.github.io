@@ -183,19 +183,19 @@
     // =====================================
 
     const BOT_USERNAME = "ZentKastBot";
-    const ADMIN_USERNAME = "ZentKastAdmin"; // @ ছাড়া আপনার সাপোর্ট টেলিগ্রাম ইউজারনেম
+    const ADMIN_USERNAME = "ZentKastAdmin";
     const CPX_APP_ID = "YOUR_CPX_APP_ID";
     const BITLABS_TOKEN = "YOUR_BITLABS_TOKEN";
 
-    const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    const tg = window.Telegram.WebApp;
-    tg.expand();
+    const tg = window.Telegram?.WebApp;
+    if (tg) tg.expand();
 
-    const user = tg.initDataUnsafe?.user || { id: "123456789", first_name: "Demo User" };
+    const user = tg?.initDataUnsafe?.user || { id: "123456789", first_name: "Demo User" };
     const uid = String(user.id);
     const name = user.first_name || "User";
-    const startParam = tg.initDataUnsafe?.start_param || "";
+    const startParam = tg?.initDataUnsafe?.start_param || "";
 
     let adsWatchedToday = 0;
     const dailyLimit = 20;
@@ -207,7 +207,7 @@
     document.getElementById("refLink").innerText = `https://t.me/${BOT_USERNAME}/earn?startapp=${uid}`;
 
     function getTodayStr() {
-      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' }); // YYYY-MM-DD
+      return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dhaka' });
     }
 
     function showBlockedState(reason) {
@@ -251,3 +251,42 @@
     }
 
     async function getUserIP() {
+      try {
+        const res = await fetch("https://api.ipify.org?format=json");
+        const data = await res.json();
+        return data.ip || "unknown";
+      } catch (e) {
+        return "unknown";
+      }
+    }
+
+    async function initUser() {
+      const ip = await getUserIP();
+      currentDetectedIp = ip;
+      const todayStr = getTodayStr();
+
+      // ১. ইউজার ইতিমধ্যে আছে কি না চেক করা
+      const { data: existingUser } = await db.from('users').select('*').eq('uid', uid).maybeSingle();
+
+      if (existingUser) {
+        currentCoins = Number(existingUser.coins || 0);
+        adsWatchedToday = existingUser.last_ad_date === todayStr ? Number(existingUser.today_ads || 0) : 0;
+
+        // তারিখ বদলালে আজকের অ্যাড কাউন্ট রিসেট করা
+        if (existingUser.last_ad_date !== todayStr) {
+          await db.from('users').update({ today_ads: 0, last_ad_date: todayStr, ip: ip }).eq('uid', uid);
+        }
+
+        document.getElementById("userCoins").innerText = currentCoins;
+        updateAdUI();
+
+        if ((existingUser.status || '').toLowerCase() === "blocked") {
+          showBlockedState(existingUser.block_reason);
+        }
+        return;
+      }
+
+      // ২. নতুন ইউজার হলে একই IP-তে অন্য অ্যাকাউন্ট আছে কি না চেক (Anti-Fraud)
+      let status = "Active";
+      let blockReason = "";
+      let valid
