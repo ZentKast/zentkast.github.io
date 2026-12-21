@@ -39,13 +39,17 @@
 
     .stat-info span { display: block; font-size: 13px; color: #94a3b8; margin-bottom: 4px; }
     .stat-info strong { font-size: 28px; font-weight: 700; color: #ffffff; }
-    .stat-meta { border-left: 1px solid #243452; padding-left: 16px; font-size: 12px; color: #94a3b8; line-height: 1.5; }
+    .stat-meta { border-left: 1px solid #243452; padding-left: 16px; font-size: 12px; color: #94a3b8; line-height: 1.8; }
+
+    /* Clickable Filter Buttons inside Total Users Card */
+    .filter-chip { display: inline-flex; align-items: center; gap: 6px; background: #0a1120; border: 1px solid #243452; padding: 4px 10px; border-radius: 8px; cursor: pointer; margin-bottom: 4px; transition: 0.2s; font-size: 12px; color: #cbd5e1; width: 100%; justify-content: space-between; }
+    .filter-chip:hover { border-color: #38bdf8; background: #182742; }
 
     .action-card { background: #182742; border: 1px solid #253b63; border-radius: 16px; display: flex; align-items: center; justify-content: center; cursor: pointer; transition: 0.2s; min-height: 94px; }
     .action-card:hover { background: #1e3152; border-color: #38bdf8; }
     .action-card span { font-size: 16px; font-weight: 700; color: #ffffff; text-decoration: underline; text-underline-offset: 5px; }
 
-    /* Bottom Split Layout (Left Table + Right Donut Chart) */
+    /* Bottom Split Layout */
     .bottom-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; }
     @media (max-width: 900px) { .bottom-grid { grid-template-columns: 1fr; } }
 
@@ -112,16 +116,22 @@
     <!-- Row 1: Users & Pending Payout -->
     <div class="top-grid">
       <div class="stat-card">
-        <div class="stat-left">
+        <div class="stat-left" style="cursor:pointer;" onclick="openUsersFiltered('all')">
           <div class="icon-box ic-blue">👤</div>
           <div class="stat-info">
             <span>Total Users</span>
             <strong id="statTotalUsers">0</strong>
           </div>
         </div>
-        <div class="stat-meta">
-          Active: <strong style="color:#34d399;" id="statActiveSmall">0</strong><br>
-          Blocked: <strong style="color:#f87171;" id="statBlockedSmall">0</strong>
+        <div class="stat-meta" style="min-width: 135px;">
+          <div class="filter-chip" onclick="openUsersFiltered('active')">
+            <span>Active: <strong style="color:#34d399;" id="statActiveSmall">0</strong></span>
+            <span>➔</span>
+          </div>
+          <div class="filter-chip" onclick="openUsersFiltered('blocked')">
+            <span>Blocked: <strong style="color:#f87171;" id="statBlockedSmall">0</strong></span>
+            <span>➔</span>
+          </div>
         </div>
       </div>
 
@@ -130,7 +140,7 @@
           <div class="icon-box ic-cyan">💲</div>
           <div class="stat-info">
             <span>Pending Payouts</span>
-            <strong id="statPendingUsd">0.00000</strong>
+            <strong id="statPendingUsd">$0.00</strong>
           </div>
         </div>
         <div class="stat-meta">
@@ -168,7 +178,7 @@
           <div class="panel-title" id="panelHeading">🔥 Withdrawal Requests</div>
           <div class="tab-pills">
             <button class="pill-btn active" id="tabBtnW" onclick="switchTab('withdrawals')">Withdrawals</button>
-            <button class="pill-btn" id="tabBtnU" onclick="switchTab('users')">All Users</button>
+            <button class="pill-btn" id="tabBtnU" onclick="openUsersFiltered('all')">All Users</button>
           </div>
         </div>
 
@@ -190,7 +200,14 @@
 
         <!-- Users Table -->
         <div id="boxUsers" style="display: none;">
-          <input type="text" id="userSearch" onkeyup="filterUsers()" placeholder="🔍 Search User ID, Name or IP..." style="margin-bottom: 12px;" />
+          <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <input type="text" id="userSearch" onkeyup="applyUserFilters()" placeholder="🔍 Search User ID, Name or IP..." style="margin-bottom: 0;" />
+            <select id="statusFilter" onchange="applyUserFilters()" style="width:140px; padding:10px; border-radius:10px; border:1px solid #263859; background:#0a1120; color:#fff;">
+              <option value="all">All Status</option>
+              <option value="active">Active Only</option>
+              <option value="blocked">Blocked Only</option>
+            </select>
+          </div>
           <table>
             <thead>
               <tr>
@@ -276,7 +293,7 @@
         allUsersCache = data.users || [];
         renderStats(allUsersCache, data.withdrawals || []);
         renderWithdrawals(data.withdrawals || []);
-        renderUsers(allUsersCache);
+        applyUserFilters();
       } catch (e) {
         errEl.innerText = "⚠️ Connection error. Try again.";
       }
@@ -301,7 +318,6 @@
       document.getElementById("statPendingUsd").innerText = "$" + (pendingCoins / 1000).toFixed(2);
       document.getElementById("bellDot").style.display = pending.length > 0 ? "block" : "none";
 
-      // Update Donut Chart
       const activePct = total > 0 ? Math.round((active / total) * 100) : 100;
       document.getElementById("donutPercent").innerText = activePct + "%";
       document.getElementById("legActive").innerText = active;
@@ -339,6 +355,10 @@
 
     function renderUsers(list) {
       const tbody = document.getElementById("userTableBody");
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:20px;">No users found in this filter.</td></tr>';
+        return;
+      }
       tbody.innerHTML = list.map(u => {
         const isBlocked = u.status.toLowerCase() === "blocked";
         const badge = isBlocked ? "b-blocked" : "b-active";
@@ -361,11 +381,22 @@
       }).join("");
     }
 
-    function filterUsers() {
+    function openUsersFiltered(statusType) {
+      switchTab('users');
+      document.getElementById("statusFilter").value = statusType;
+      applyUserFilters();
+    }
+
+    function applyUserFilters() {
       const q = document.getElementById("userSearch").value.toLowerCase();
-      renderUsers(allUsersCache.filter(u =>
-        u.uid.toLowerCase().includes(q) || u.name.toLowerCase().includes(q) || u.ip.toLowerCase().includes(q)
-      ));
+      const st = document.getElementById("statusFilter").value;
+      const filtered = allUsersCache.filter(u => {
+        const matchesText = u.uid.toLowerCase().includes(q) || u.name.toLowerCase().includes(q) || u.ip.toLowerCase().includes(q);
+        const isBlocked = u.status.toLowerCase() === "blocked";
+        const matchesStatus = st === "all" || (st === "blocked" && isBlocked) || (st === "active" && !isBlocked);
+        return matchesText && matchesStatus;
+      });
+      renderUsers(filtered);
     }
 
     async function processWithdraw(row, newStatus) {
