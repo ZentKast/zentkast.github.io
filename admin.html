@@ -87,8 +87,8 @@
   <div id="loginView" class="login-box">
     <h2>⚡ ZentKast Admin</h2>
     <p>Direct Supabase Cloud Control Center</p>
-    <input type="password" id="adminPassInput" placeholder="Enter Admin Password" />
-    <button class="btn btn-primary" onclick="loginAdmin()">Login to Dashboard</button>
+    <input type="password" id="adminPassInput" placeholder="Enter Admin Password" onkeydown="if(event.key==='Enter') loginAdmin()" />
+    <button type="button" class="btn btn-primary" onclick="loginAdmin()">Login to Dashboard</button>
     <p id="loginErr" style="color: #f87171; margin-top: 12px;"></p>
   </div>
 
@@ -239,20 +239,27 @@
     const ADMIN_PASSWORD = "ZentKast@2026#Admin";
     // =====================================
 
-    const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let db = null;
     let allUsersCache = [];
 
-    if (sessionStorage.getItem("zk_admin_logged") === "true") {
-      showDashboard();
+    function initSupabase() {
+      if (db) return db;
+      if (window.supabase && typeof window.supabase.createClient === "function") {
+        db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        return db;
+      }
+      return null;
     }
 
     function loginAdmin() {
       const pass = document.getElementById("adminPassInput").value.trim();
+      const errEl = document.getElementById("loginErr");
       if (pass === ADMIN_PASSWORD) {
+        errEl.innerText = "";
         sessionStorage.setItem("zk_admin_logged", "true");
         showDashboard();
       } else {
-        document.getElementById("loginErr").innerText = "❌ Wrong Admin Password!";
+        errEl.innerText = "❌ Wrong Admin Password!";
       }
     }
 
@@ -273,8 +280,14 @@
     }
 
     async function fetchDashboard() {
-      const { data: users, error: uErr } = await db.from('users').select('*').order('joined_at', { ascending: false });
-      const { data: withdrawals, error: wErr } = await db.from('withdrawals').select('*').order('created_at', { ascending: false });
+      const client = initSupabase();
+      if (!client) {
+        alert("Supabase SDK লোড হতে পারেনি! আপনার ইন্টারনেট বা ব্রাউজার চেক করুন।");
+        return;
+      }
+
+      const { data: users, error: uErr } = await client.from('users').select('*').order('joined_at', { ascending: false });
+      const { data: withdrawals, error: wErr } = await client.from('withdrawals').select('*').order('created_at', { ascending: false });
 
       if (uErr || wErr) {
         const errMsg = (uErr?.message || wErr?.message || "Unknown error");
@@ -312,7 +325,7 @@
       document.getElementById("donutPercent").innerText = activePct + "%";
       document.getElementById("legActive").innerText = active;
       document.getElementById("legBlocked").innerText = blocked;
-      document.getElementById("userDonut").style.background = `conic-gradient(#38bdf8 0% ${activePct}\%, #f43f5e ${activePct}% 100%)`;
+      document.getElementById("userDonut").style.background = `conic-gradient(#38bdf8 0% ${activePct}%, #f43f5e ${activePct}% 100%)`;
     }
 
     function renderWithdrawals(list) {
@@ -327,14 +340,15 @@
         const badge = st === "done" ? "b-done" : (st === "rejected" ? "b-rejected" : "b-pending");
         const usd = (w.coins / 1000).toFixed(2);
         const actions = st === "pending"
-          ? `<button class="btn btn-success" onclick="processWithdraw(${w.id}, '${w.uid}',${w.coins}, 'Done')">Paid</button>
-             <button class="btn btn-danger" onclick="processWithdraw(${w.id}, '${w.uid}',${w.coins}, 'Rejected')">Reject</button>`
+          ? `<button class="btn btn-success" onclick="processWithdraw(${w.id}, '${w.uid}', ${w.coins}, 'Done')">Paid</button>
+             <button class="btn btn-danger" onclick="processWithdraw(${w.id}, '${w.uid}', ${w.coins}, 'Rejected')">Reject</button>`
           : `<span style="color:#64748b;">—</span>`;
 
         return `
           <tr>
             <td><strong>${w.name}</strong><br><small style="color:#64748b;">${w.uid}</small></td>
-            <td>${w.method}<br><span class="copy-link" onclick="copyText('${w.wallet}')">${w.wallet}</span></td> <td><strong>$${usd}</strong><br><small style="color:#94a3b8;">${w.coins} Coins</small></td>
+            <td>${w.method}<br><span class="copy-link" onclick="copyText('${w.wallet}')">${w.wallet}</span></td>
+            <td><strong>$${usd}</strong><br><small style="color:#94a3b8;">${w.coins} Coins</small></td>
             <td><span class="badge ${badge}">${w.status}</span></td>
             <td>${actions}</td>
           </tr>
@@ -364,7 +378,7 @@
             <td>${adsCount}/20</td>
             <td><small style="color:#94a3b8;">${u.ip}</small><br><span class="badge ${badge}">${u.status}</span></td>
             <td>
-              <button class="btn btn-warning" onclick="changeCoins('${u.uid}',${u.coins})">Coins</button>
+              <button class="btn btn-warning" onclick="changeCoins('${u.uid}', ${u.coins})">Coins</button>
               ${toggleBtn}
             </td>
           </tr>
@@ -392,12 +406,13 @@
 
     async function processWithdraw(id, uid, coins, newStatus) {
       if (!confirm(`Mark this withdrawal as ${newStatus}?`)) return;
-      await db.from('withdrawals').update({ status: newStatus }).eq('id', id);
+      const client = initSupabase();
+      await client.from('withdrawals').update({ status: newStatus }).eq('id', id);
 
       if (newStatus === "Rejected") {
         const user = allUsersCache.find(u => u.uid === uid);
         if (user) {
-          await db.from('users').update({ coins: Number(user.coins) + Number(coins) }).eq('uid', uid);
+          await client.from('users').update({ coins: Number(user.coins) + Number(coins) }).eq('uid', uid);
         }
       }
       fetchDashboard();
@@ -409,9 +424,36 @@
         reason = prompt("Enter block reason:", "Multiple accounts on same IP");
         if (reason === null) return;
       }
-      await db.from('users').update({ status: newStatus, block_reason: reason }).eq('uid', uid);
+      const client = initSupabase();
+      await client.from('users').update({ status: newStatus, block_reason: reason }).eq('uid', uid);
       fetchDashboard();
     }
 
     async function changeCoins(uid, oldCoins) {
-      const val = prompt(`New coin balance
+      const val = prompt(`New coin balance for ${uid}:`, oldCoins);
+      if (val === null || isNaN(val)) return;
+      const client = initSupabase();
+      await client.from('users').update({ coins: Number(val) }).eq('uid', uid);
+      fetchDashboard();
+    }
+
+    function switchTab(tab) {
+      const isW = tab === "withdrawals";
+      document.getElementById("boxWithdrawals").style.display = isW ? "block" : "none";
+      document.getElementById("boxUsers").style.display = isW ? "none" : "block";
+      document.getElementById("tabBtnW").classList.toggle("active", isW);
+      document.getElementById("tabBtnU").classList.toggle("active", !isW);
+      document.getElementById("panelHeading").innerText = isW ? "🔥 Withdrawal Requests" : "👥 Registered Users";
+    }
+
+    function copyText(txt) {
+      navigator.clipboard.writeText(txt);
+      alert("Copied: " + txt);
+    }
+
+    if (sessionStorage.getItem("zk_admin_logged") === "true") {
+      showDashboard();
+    }
+  </script>
+</body>
+</html>
