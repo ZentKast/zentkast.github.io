@@ -18,7 +18,6 @@
     .balance-box span { display: block; font-size: 11px; opacity: 0.9; }
     .balance-box strong { font-size: 18px; }
 
-    /* Blocked Account Notification Banner */
     .blocked-screen { display: none; background: rgba(239, 68, 68, 0.12); border: 1.5px solid #ef4444; border-radius: 16px; padding: 22px 18px; text-align: center; margin-top: 20px; }
     .blocked-screen .icon { font-size: 42px; margin-bottom: 10px; }
     .blocked-screen h3 { color: #f87171; font-size: 18px; margin-bottom: 8px; }
@@ -44,7 +43,6 @@
     input, select { width: 100%; padding: 12px; margin-bottom: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 14px; }
     .ref-box { background: #0f172a; padding: 10px; border-radius: 8px; font-size: 12px; color: #38bdf8; word-break: break-all; margin-bottom: 10px; border: 1px dashed #475569; }
 
-    /* Withdrawal History Styles */
     .history-item { background: #0f172a; border: 1px solid #334155; border-radius: 10px; padding: 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
     .history-item:last-child { margin-bottom: 0; }
     .history-left strong { font-size: 14px; color: #f8fafc; display: block; margin-bottom: 3px; }
@@ -64,7 +62,6 @@
 
   <div class="brand-bar">⚡ ZentKast</div>
 
-  <!-- Header -->
   <div class="header">
     <div class="user-info">
       <h3 id="userName">Loading...</h3>
@@ -76,7 +73,6 @@
     </div>
   </div>
 
-  <!-- Blocked Notification Box -->
   <div id="blockedScreen" class="blocked-screen">
     <div class="icon">🚫</div>
     <h3>Account Automatically Blocked</h3>
@@ -89,9 +85,7 @@
     <button class="btn btn-danger" onclick="contactAdmin()">💬 Contact Admin for Unblock</button>
   </div>
 
-  <!-- Main App Wrapper -->
   <div id="mainAppContent">
-    <!-- Tab 1: Earn Surveys & Ads -->
     <div id="tab-earn" class="section active">
       <div class="card" style="border-color: #f59e0b;">
         <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -120,7 +114,6 @@
       </div>
     </div>
 
-    <!-- Tab 2: Refer & Community -->
     <div id="tab-refer" class="section">
       <div class="card">
         <h4>🤝 Invite Friends & Earn 25 Coins</h4>
@@ -137,7 +130,6 @@
       </div>
     </div>
 
-    <!-- Tab 3: Crypto Withdraw -->
     <div id="tab-withdraw" class="section">
       <div class="card">
         <h4>💸 Withdraw Crypto (USDT)</h4>
@@ -156,7 +148,6 @@
         <div class="status-msg" id="wStatus"></div>
       </div>
 
-      <!-- Withdrawal History Section -->
       <div class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <h4 style="margin-bottom: 0;">📜 Withdrawal History</h4>
@@ -169,7 +160,6 @@
     </div>
   </div>
 
-  <!-- Bottom Navigation -->
   <div class="nav" id="bottomNav">
     <button class="active" onclick="switchTab('earn', this)">📋 Surveys</button>
     <button onclick="switchTab('refer', this)">👥 Refer</button>
@@ -177,17 +167,18 @@
   </div>
 
   <script>
-    // ====== আপনার SUPABASE DETAILS ======
     const SUPABASE_URL = "https://ueflcoeajfjuapcrmwvw.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_Fz3lOWezzGPTwrOf3MVEtA_X7mbMHK2";
-    // =====================================
 
     const BOT_USERNAME = "ZentKastBot";
     const ADMIN_USERNAME = "ZentKastAdmin";
     const CPX_APP_ID = "YOUR_CPX_APP_ID";
     const BITLABS_TOKEN = "YOUR_BITLABS_TOKEN";
 
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    let db = null;
+    if (window.supabase && typeof window.supabase.createClient === "function") {
+      db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    }
 
     const tg = window.Telegram?.WebApp;
     if (tg) tg.expand();
@@ -219,21 +210,15 @@
 
     function openTelegramCommunity(username) {
       const tgUrl = `https://t.me/${username}`;
-      if (tg && tg.openTelegramLink) {
-        tg.openTelegramLink(tgUrl);
-      } else {
-        window.open(tgUrl, "_blank");
-      }
+      if (tg && tg.openTelegramLink) tg.openTelegramLink(tgUrl);
+      else window.open(tgUrl, "_blank");
     }
 
     function contactAdmin() {
       const msg = `Hello Admin! My ZentKast account was automatically blocked.\n\nName: ${name}\nUser ID: ${uid}\nIP: ${currentDetectedIp}\n\nPlease review and unblock my account.`;
       const tgUrl = `https://t.me/${ADMIN_USERNAME}?text=${encodeURIComponent(msg)}`;
-      if (tg && tg.openTelegramLink) {
-        tg.openTelegramLink(tgUrl);
-      } else {
-        window.open(tgUrl, "_blank");
-      }
+      if (tg && tg.openTelegramLink) tg.openTelegramLink(tgUrl);
+      else window.open(tgUrl, "_blank");
     }
 
     function updateAdUI() {
@@ -261,18 +246,25 @@
     }
 
     async function initUser() {
+      if (!db) {
+        alert("Supabase SDK লোড হয়নি! পেজ রিফ্রেশ করুন।");
+        return;
+      }
+
       const ip = await getUserIP();
       currentDetectedIp = ip;
       const todayStr = getTodayStr();
 
-      // ১. ইউজার ইতিমধ্যে আছে কি না চেক করা
-      const { data: existingUser } = await db.from('users').select('*').eq('uid', uid).maybeSingle();
+      const { data: existingUser, error: selErr } = await db.from('users').select('*').eq('uid', uid).maybeSingle();
+      if (selErr) {
+        alert("Database Read Error: " + selErr.message);
+        return;
+      }
 
       if (existingUser) {
         currentCoins = Number(existingUser.coins || 0);
         adsWatchedToday = existingUser.last_ad_date === todayStr ? Number(existingUser.today_ads || 0) : 0;
 
-        // তারিখ বদলালে আজকের অ্যাড কাউন্ট রিসেট করা
         if (existingUser.last_ad_date !== todayStr) {
           await db.from('users').update({ today_ads: 0, last_ad_date: todayStr, ip: ip }).eq('uid', uid);
         }
@@ -286,7 +278,203 @@
         return;
       }
 
-      // ২. নতুন ইউজার হলে একই IP-তে অন্য অ্যাকাউন্ট আছে কি না চেক (Anti-Fraud)
       let status = "Active";
       let blockReason = "";
-      let valid
+      let validReferrer = null;
+
+      if (ip !== "unknown") {
+        const { data: sameIpUsers } = await db.from('users').select('uid').eq('ip', ip);
+        if (sameIpUsers && sameIpUsers.length > 0) {
+          status = "Blocked";
+          blockReason = "Multiple accounts detected on the same IP/network.";
+        }
+      }
+
+      if (status === "Active" && startParam && startParam !== uid) {
+        const { data: refUser } = await db.from('users').select('*').eq('uid', startParam).maybeSingle();
+        if (refUser) {
+          if (refUser.ip === ip && ip !== "unknown") {
+            status = "Blocked";
+            blockReason = "Self-referral detected from the same IP/network.";
+          } else {
+            validReferrer = startParam;
+            await db.from('users').update({
+              coins: Number(refUser.coins || 0) + 25,
+              referrals: Number(refUser.referrals || 0) + 1
+            }).eq('uid', startParam);
+          }
+        }
+      }
+
+      const { error: insErr } = await db.from('users').insert([{
+        uid: uid,
+        name: name,
+        coins: 0,
+        today_ads: 0,
+        last_ad_date: todayStr,
+        ip: ip,
+        status: status,
+        block_reason: blockReason,
+        referred_by: validReferrer
+      }]);
+
+      if (insErr) {
+        alert("User Save Error: " + insErr.message);
+        return;
+      }
+
+      currentCoins = 0;
+      adsWatchedToday = 0;
+      document.getElementById("userCoins").innerText = currentCoins;
+      updateAdUI();
+
+      if (status === "Blocked") {
+        showBlockedState(blockReason);
+      }
+    }
+
+    function watchMonetagAd() {
+      if (adsWatchedToday >= dailyLimit) {
+        alert("Daily limit of 20 ads reached! Come back tomorrow.");
+        return;
+      }
+
+      const btn = document.getElementById("watchAdBtn");
+      btn.disabled = true;
+      btn.innerText = "⏳ Loading Video Ad...";
+
+      if (typeof show_12532270 === "function") {
+        show_12532270().then(async () => {
+          await rewardAdCoin();
+        }).catch(() => {
+          alert("Ad closed early or not available right now. Please try again.");
+          updateAdUI();
+        });
+      } else {
+        alert("Ad SDK is still loading, please wait a moment and try again.");
+        updateAdUI();
+      }
+    }
+
+    async function rewardAdCoin() {
+      const todayStr = getTodayStr();
+      const newAds = adsWatchedToday + 1;
+      const newCoins = currentCoins + 2;
+
+      const { error } = await db.from('users').update({
+        coins: newCoins,
+        today_ads: newAds,
+        last_ad_date: todayStr
+      }).eq('uid', uid);
+
+      if (!error) {
+        adsWatchedToday = newAds;
+        currentCoins = newCoins;
+        document.getElementById("userCoins").innerText = currentCoins;
+        alert("🎉 +2 Coins added to your ZentKast balance!");
+      } else {
+        alert("Error saving reward: " + error.message);
+      }
+      updateAdUI();
+    }
+
+    function openSurvey(wall) {
+      let url = "";
+      if (wall === "cpx") {
+        url = `https://offers.cpx-research.com/index.php?app_id=${CPX_APP_ID}&ext_user_id=${uid}&username=${encodeURIComponent(name)}`;
+      } else if (wall === "bitlabs") {
+        url = `https://web.bitlabs.ai/?uid=${uid}&token=${BITLABS_TOKEN}`;
+      }
+      window.open(url, "_blank");
+    }
+
+    function copyRefLink() {
+      const link = document.getElementById("refLink").innerText;
+      navigator.clipboard.writeText(link);
+      alert("ZentKast referral link copied!");
+    }
+
+    async function submitWithdraw() {
+      const method = document.getElementById("wMethod").value;
+      const wallet = document.getElementById("wWallet").value.trim();
+      const coins = Number(document.getElementById("wCoins").value);
+      const statusEl = document.getElementById("wStatus");
+
+      if (!wallet) { statusEl.innerText = "❌ Please enter wallet or Binance ID."; return; }
+      if (isNaN(coins) || coins < 1000) { statusEl.innerText = "❌ Minimum withdrawal is 1000 Coins ($1)."; return; }
+      if (coins > currentCoins) { statusEl.innerText = "❌ Insufficient coin balance!"; return; }
+
+      statusEl.innerText = "⏳ Submitting request...";
+
+      const newBalance = currentCoins - coins;
+      const { error: uErr } = await db.from('users').update({ coins: newBalance }).eq('uid', uid);
+      if (uErr) {
+        statusEl.innerText = "❌ Error: " + uErr.message;
+        return;
+      }
+
+      const { error: wErr } = await db.from('withdrawals').insert([{
+        uid: uid,
+        name: name,
+        method: method,
+        wallet: wallet,
+        coins: coins,
+        status: "Pending"
+      }]);
+
+      if (wErr) {
+        await db.from('users').update({ coins: currentCoins }).eq('uid', uid);
+        statusEl.innerText = "❌ Failed: " + wErr.message;
+        return;
+      }
+
+      currentCoins = newBalance;
+      document.getElementById("userCoins").innerText = currentCoins;
+      document.getElementById("wWallet").value = "";
+      document.getElementById("wCoins").value = "";
+      statusEl.innerText = "✅ Withdrawal request submitted successfully!";
+      loadWithdrawals();
+    }
+
+    async function loadWithdrawals() {
+      const listEl = document.getElementById("withdrawHistoryList");
+      listEl.innerHTML = `<p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">Loading history...</p>`;
+
+      const { data, error } = await db.from('withdrawals').select('*').eq('uid', uid).order('created_at', { ascending: false });
+
+      if (error || !data || data.length === 0) {
+        listEl.innerHTML = `<p style="font-size: 13px; color: #94a3b8; margin-bottom: 0;">No withdrawals yet.</p>`;
+        return;
+      }
+
+      listEl.innerHTML = data.map(w => {
+        const st = (w.status || 'Pending').toLowerCase();
+        const badgeClass = st === 'done' ? 'badge-done' : (st === 'rejected' ? 'badge-rejected' : 'badge-pending');
+        const usd = (Number(w.coins) / 1000).toFixed(2);
+        return `
+          <div class="history-item">
+            <div class="history-left">
+              <strong>$${usd} (${w.coins} Coins)</strong>
+              <span>${w.method} • ${w.wallet}</span>
+            </div>
+            <span class="badge ${badgeClass}">${w.status}</span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function switchTab(tabName, btnEl) {
+      document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll(".nav button").forEach(b => b.classList.remove("active"));
+      document.getElementById("tab-" + tabName).classList.add("active");
+      btnEl.classList.add("active");
+
+      if (tabName === "withdraw") {
+        loadWithdrawals();
+      }
+    }
+
+    initUser();
+  </script>
+</body>
+</html>
